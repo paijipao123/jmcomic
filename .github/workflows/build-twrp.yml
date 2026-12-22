@@ -20,7 +20,7 @@ jobs:
       - name: Deps
         run: |
           sudo apt-get update
-          sudo apt-get install -y git-core gnupg flex bison build-essential zip curl zlib1g-dev libc6-dev-i386 x11proto-core-dev libx11-dev lib32z1-dev libgl1-mesa-dev libxml2-utils xsltproc unzip fontconfig python3
+          sudo apt-get install -y git-core gnupg flex bison build-essential zip curl zlib1g-dev libc6-dev-i386 x11proto-core-dev libx11-dev lib32z1-dev libgl1-mesa-dev libxml2-utils xsltproc unzip fontconfig python3 patchelf
       - name: Sync TWRP 16.0
         run: |
           mkdir -p ~/twrp && cd ~/twrp
@@ -33,6 +33,21 @@ jobs:
         run: |
           cd ~/twrp
           git clone --depth=1 -b twrp-16.0 https://github.com/vitaliylysikov/twrp_device_oneplus_giulia device/oneplus/giulia
+      - name: Inject C17 blobs
+        run: |
+          cd /tmp
+          curl -fsSL https://raw.githubusercontent.com/paijipao123/jmcomic/twrp-ace5-blobs/blobs.b64 -o blobs.b64
+          base64 -d blobs.b64 > blobs.tgz
+          tar xzf blobs.tgz
+          R=~/twrp/device/oneplus/giulia/recovery/root/vendor
+          cp diffblobs/android.hardware.security.keymint-service-qti diffblobs/android.hardware.gatekeeper-service-qti $R/bin/hw/
+          cp diffblobs/android.hardware.security.keymint-V1-ndk.so diffblobs/android.hardware.security.keymint-V2-ndk.so diffblobs/android.hardware.security.keymint-V3-ndk.so diffblobs/android.hardware.gatekeeper-V1-ndk.so diffblobs/libkeymaster_messages.so diffblobs/libkeymasterutils.so $R/lib64/
+          chmod 755 $R/bin/hw/android.hardware.security.keymint-service-qti $R/bin/hw/android.hardware.gatekeeper-service-qti
+          patchelf --replace-needed libc++.so libc++_v35.so $R/bin/hw/android.hardware.security.keymint-service-qti
+          patchelf --replace-needed libc++.so libc++_v35.so $R/bin/hw/android.hardware.gatekeeper-service-qti
+          ls -l $R/bin/hw/android.hardware.security.keymint-service-qti $R/bin/hw/android.hardware.gatekeeper-service-qti $R/lib64/android.hardware.security.keymint-V3-ndk.so $R/lib64/android.hardware.gatekeeper-V1-ndk.so
+          readelf -d $R/bin/hw/android.hardware.security.keymint-service-qti | grep NEEDED
+          readelf -d $R/bin/hw/android.hardware.gatekeeper-service-qti | grep NEEDED
       - name: Build
         run: |
           cd ~/twrp
@@ -45,5 +60,5 @@ jobs:
       - name: Upload
         uses: actions/upload-artifact@v4
         with:
-          name: twrp-ace5-recovery
+          name: twrp-ace5-recovery-c17blobs
           path: ~/twrp/out/target/product/giulia/recovery.img
